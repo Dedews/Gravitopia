@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gravitopia — a floating-isle voxel sandbox</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<div id="game"></div>
+
+<!-- Heads-up display -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div id="hearts" class="panel hearts" aria-label="Hearts">
+      <svg viewBox="0 0 24 24" class="heart"><path d="M12 20.4C6.4 16.4 2.4 12.7 2.4 8.6 2.4 5.6 4.8 3.6 7.5 3.6c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 2.7 0 5.1 2 5.1 5 0 4.1-4 7.8-9.6 11.8z"/></svg>
+      <svg viewBox="0 0 24 24" class="heart"><path d="M12 20.4C6.4 16.4 2.4 12.7 2.4 8.6 2.4 5.6 4.8 3.6 7.5 3.6c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 2.7 0 5.1 2 5.1 5 0 4.1-4 7.8-9.6 11.8z"/></svg>
+      <svg viewBox="0 0 24 24" class="heart"><path d="M12 20.4C6.4 16.4 2.4 12.7 2.4 8.6 2.4 5.6 4.8 3.6 7.5 3.6c2 0 3.6 1.1 4.5 2.7.9-1.6 2.5-2.7 4.5-2.7 2.7 0 5.1 2 5.1 5 0 4.1-4 7.8-9.6 11.8z"/></svg>
+    </div>
+    <div id="shards" class="panel shards">
+      <svg viewBox="0 0 24 24" class="shard-icon"><path d="M12 1.8 21 10.2 12 22.2 3 10.2z"/></svg>
+      <span class="shard-label">Glowshards</span>
+      <span id="shardCount">0</span><span class="dim">/ 10</span>
+    </div>
+    <div id="gravity" class="panel gravity down">
+      <span id="gravArrow" class="grav-arrow">↓</span>
+      <span class="grav-text">gravity <b id="gravLabel">DOWN</b></span>
+    </div>
+  </div>
+
+  <div id="actions">
+    <button id="hintBtn" class="hud-btn" title="Ask Rustle the dog to point out a glowshard (H)">
+      <span class="hud-ico">◈</span><span id="hintLabel">Hint</span><kbd>H</kbd>
+    </button>
+    <button id="musicBtn" class="hud-btn" title="Toggle ambient music (M)" aria-pressed="true">
+      <span class="hud-ico">♪</span><span id="musicLabel">Music</span><kbd>M</kbd>
+    </button>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="toast" class="toast"></div>
+
+  <div id="hotbar-wrap">
+    <div id="toolName" class="item-name">Pickaxe</div>
+    <div id="toolbar" class="toolbar" aria-label="Tools"></div>
+    <div id="blockName" class="block-name">Skygrass</div>
+    <div id="hotbar" class="hotbar blocks"></div>
+    <div class="hint">WASD · Space jump · G flip · LMB use · RMB build · 1–5 gear · Q/E blocks · H hint · M music</div>
+  </div>
+</div>
+
+<div id="flash"></div>
+
+<!-- Title screen -->
+<div id="title" class="overlay">
+  <div class="title-card">
+    <div class="eyebrow">A floating-isle voxel sandbox</div>
+    <h1 class="logo">GRAVITOPIA</h1>
+    <p class="tagline">Build among the clouds. Fall up. Find the light.</p>
+    <div class="howto">
+      <div><kbd>W A S D</kbd><span>walk the isles</span></div>
+      <div><kbd>Mouse</kbd><span>look around</span></div>
+      <div><kbd>Space</kbd><span>jump</span></div>
+      <div><kbd>LMB</kbd><span>mine a block</span></div>
+      <div><kbd>RMB</kbd><span>place a block</span></div>
+      <div><kbd>1 – 5</kbd><span>pick a tool or weapon</span></div>
+      <div><kbd>Q / E</kbd><span>pick a building block</span></div>
+      <div><kbd>G</kbd><span>flip gravity by a gate</span></div>
+      <div><kbd>H</kbd><span>ask Rustle for a hint</span></div>
+      <div><kbd>M</kbd><span>mute the music</span></div>
+      <div><kbd>Glow</kbd><span>mine shards to win</span></div>
+    </div>
+    <p class="brief">Sky isles hang in a pastel void, linked by rope bridges. Under every isle, gravity turns around: you fall <em>up</em>, land on the underside, and walk there upside-down. Recover <strong>10 glowshards</strong>, and ask Rustle the dog for a hint when you lose the trail. Falling into the void costs a heart — you have <strong>3</strong>.</p>
+    <button id="startBtn" class="big-btn">Click to Play</button>
+    <p class="smallprint">desktop Chrome · mouse look locks the pointer · Esc pauses</p>
+  </div>
+</div>
+
+<!-- Pause -->
+<div id="pause" class="overlay hidden">
+  <div class="title-card compact">
+    <div class="eyebrow">The isles drift on</div>
+    <h2>Paused</h2>
+    <p class="brief">Click resume to return to the sky. Pointer lock is released with Esc.</p>
+    <button id="resumeBtn" class="big-btn">Resume</button>
+  </div>
+</div>
+
+<!-- Game over / win -->
+<div id="result" class="overlay hidden">
+  <div class="title-card compact">
+    <div class="eyebrow" id="resultEyebrow">The void takes its due</div>
+    <h2 id="resultTitle">Game Over</h2>
+    <p class="brief" id="resultText"></p>
+    <button id="againBtn" class="big-btn">Play Again</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/world.js"></script>
+<script src="js/worldgen.js"></script>
+<script src="js/mesher.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/player.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/scenery.js"></script>
+<script src="js/critters.js"></script>
+<script src="js/hand.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
