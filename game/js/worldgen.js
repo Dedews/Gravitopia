@@ -282,16 +282,19 @@
       }
     }
 
-    // ----- rope bridges and floating stepping stones between the nearest isles -----
-    // Endpoints sit on the outer rim, away from the flip gates, so the bridges never
-    // cross a gate arch. Islands that are too far or too steep are linked with stones.
+    // ----- rope bridges and floating stepping stones joining every isle -----
+    // A spanning tree guarantees each isle is reachable on foot. Endpoints sit on the
+    // rim and every link is steered clear of the flip gates, so no bridge crosses a
+    // gate platform or arch. Long or steep hops become floating stepping stones.
     const bridges = [];
 
-    function pickRim(meta, tx, tz) {
+    // Rim cells on the near side of an isle, with headroom, sorted by how far they
+    // sit from the nearest flip gate. Several options let a link steer around a gate.
+    function rimCandidates(meta, tx, tz) {
       const baseAng = Math.atan2(tz - meta.cz, tx - meta.cx);
-      let best = null;
-      let bestClear = -1;
-      const offsets = [0, -0.16, 0.16, -0.32, 0.32, -0.48, 0.48, -0.64, 0.64];
+      const offsets = [0, -0.16, 0.16, -0.32, 0.32, -0.48, 0.48, -0.64, 0.64, -0.8, 0.8];
+      const seen = new Set();
+      const out = [];
       for (const off of offsets) {
         const ang = baseAng + off;
         const ux = Math.cos(ang), uz = Math.sin(ang);
@@ -307,43 +310,100 @@
           break;
         }
         if (!found) continue;
+        const cellKey = found.x + ',' + found.z;
+        if (seen.has(cellKey)) continue;
+        seen.add(cellKey);
         let clear = Infinity;
         for (const gate of gates) {
           const d = Math.hypot(found.x + 0.5 - gate.x, found.z + 0.5 - gate.z);
           if (d < clear) clear = d;
         }
-        if (clear > bestClear) {
-          bestClear = clear;
-          best = found;
-          if (clear > 7.5) break;
+        found.gateClear = clear;
+        out.push(found);
+      }
+      out.sort((a, b) => b.gateClear - a.gateClear);
+      return out;
+    }
+
+    // Closest approach (in the XZ plane) from any flip gate to the link's straight line.
+    function gateClearance(ra, rb) {
+      const ax = ra.x + 0.5, az = ra.z + 0.5;
+      const bx = rb.x + 0.5, bz = rb.z + 0.5;
+      const vx = bx - ax, vz = bz - az;
+      const len2 = vx * vx + vz * vz || 1;
+      let clear = Infinity;
+      for (const gate of gates) {
+        let t = ((gate.x - ax) * vx + (gate.z - az) * vz) / len2;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const dx = gate.x - (ax + vx * t);
+        const dz = gate.z - (az + vz * t);
+        const d = Math.hypot(dx, dz);
+        if (d < clear) clear = d;
+      }
+      return clear;
+    }
+
+    function chooseRims(a, b) {
+      const ca = rimCandidates(a, b.cx, b.cz);
+      const cb = rimCandidates(b, a.cx, a.cz);
+      let best = null;
+      for (const ra of ca) {
+        for (const rb of cb) {
+          if (Math.hypot(rb.x - ra.x, rb.z - ra.z) < 4) continue;
+          const clear = gateClearance(ra, rb);
+          if (!best || clear > best.clear) best = { ra, rb, clear };
+          if (clear >= 6.5) return best;
         }
       }
       return best;
+    }
+
+    // Every integer cell a straight XZ line crosses, so a deck is a connected ribbon.
+    function lineCells(ax, az, bx, bz) {
+      let x = Math.floor(ax), z = Math.floor(az);
+      const ex = Math.floor(bx), ez = Math.floor(bz);
+      const dx = bx - ax, dz = bz - az;
+      const sx = dx > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+      const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+      const tdz = dz !== 0 ? Math.abs(1 / dz) : Infinity;
+      let tmx = dx !== 0 ? (dx > 0 ? (x + 1 - ax) / dx : (ax - x) / -dx) : Infinity;
+      let tmz = dz !== 0 ? (dz > 0 ? (z + 1 - az) / dz : (az - z) / -dz) : Infinity;
+      const cells = [{ x, z, t: 0 }];
+      for (let guard = 0; guard < 400 && (x !== ex || z !== ez); guard++) {
+        let t;
+        if (tmx < tmz) { x += sx; t = tmx; tmx += tdx; }
+        else { z += sz; t = tmz; tmz += tdz; }
+        cells.push({ x, z, t: Math.min(1, t) });
+      }
+      return cells;
     }
 
     function buildRopeBridge(ra, rb) {
       const dx = rb.x - ra.x, dz = rb.z - ra.z;
       const dist = Math.hypot(dx, dz);
       if (dist < 4) return null;
-      const steps = Math.max(3, Math.round(dist));
       const ux = dx / dist, uz = dz / dist;
       const px = -uz, pz = ux;
       const sag = Math.min(2.4, dist * 0.08);
       const deckAt = (t) => Math.round(ra.y + (rb.y - ra.y) * t - Math.sin(Math.PI * t) * sag);
 
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const x = Math.round(ra.x + dx * t);
-        const z = Math.round(ra.z + dz * t);
-        const y = deckAt(t);
+      // planks cover every crossed cell and never rise or drop more than one block at
+      // a time, so the deck is walkable in both directions without jumping
+      let prevY = ra.y;
+      for (const cell of lineCells(ra.x, ra.z, rb.x, rb.z)) {
+        let y = deckAt(cell.t);
+        if (y > prevY + 1) y = prevY + 1;
+        if (y < prevY - 1) y = prevY - 1;
+        prevY = y;
         for (const off of [-1, 0, 1]) {
-          const wx = Math.round(x + px * off);
-          const wz = Math.round(z + pz * off);
+          const wx = Math.round(cell.x + px * off);
+          const wz = Math.round(cell.z + pz * off);
           if (!world.get(wx, y, wz)) world.setBlock(wx, y, wz, 'skywood');
         }
       }
 
       // posts and two rope rails, one on each side of the planks
+      const steps = Math.max(3, Math.round(dist));
       const indexStep = Math.max(3, Math.round(steps / 6));
       const marks = [];
       for (let i = 0; i < steps; i += indexStep) marks.push(i);
@@ -375,11 +435,17 @@
     function buildSteppingStones(ra, rb) {
       const dx = rb.x - ra.x, dz = rb.z - ra.z;
       const dist = Math.hypot(dx, dz);
-      const n = Math.max(2, Math.round(dist / 4.4));
-      if (n < 2) return null;
+      const dy = rb.y - ra.y;
+      if (dist < 4) return null;
+      // at most one block of climb per stone, and about three blocks between pads
+      const n = Math.max(3, Math.ceil(dist / 3.2), Math.ceil(Math.abs(dy)));
+      let prevY = ra.y;
       for (let i = 1; i < n; i++) {
-        const t = i / n + (rnd() - 0.5) * 0.03;
-        const y = Math.round(ra.y + (rb.y - ra.y) * t);
+        const t = i / n;
+        let y = Math.round(ra.y + dy * t);
+        if (y > prevY + 1) y = prevY + 1;
+        if (y < prevY - 1) y = prevY - 1;
+        prevY = y;
         const x = Math.round(ra.x + dx * t);
         const z = Math.round(ra.z + dz * t);
         for (let ox = 0; ox <= 1; ox++) {
@@ -394,33 +460,50 @@
       return { kind: 'stones', ropes: [], posts: [], a: ra, b: rb };
     }
 
+    // Cheapest links first, but only between isles that are not already joined, so the
+    // built network is a spanning tree: one continuous walk across every isle. Height
+    // differences are penalised so links prefer gentle, climbable crossings.
     const bridgePairs = [];
     for (let i = 0; i < main.length; i++) {
       for (let j = i + 1; j < main.length; j++) {
         const a = main[i], b = main[j];
-        const d = Math.hypot(a.cx - b.cx, a.cz - b.cz);
-        if (d < 62) bridgePairs.push({ i, j, d });
+        const horiz = Math.hypot(a.cx - b.cx, a.cz - b.cz);
+        const rise = Math.abs(a.cy - b.cy);
+        const cost = horiz + 3 * Math.max(0, rise - horiz * 0.45);
+        bridgePairs.push({ i, j, cost });
       }
     }
-    bridgePairs.sort((p, q) => p.d - q.d);
-    const linkCount = new Array(main.length).fill(0);
+    bridgePairs.sort((p, q) => p.cost - q.cost);
+
+    const parent = main.map((_, i) => i);
+    function findRoot(i) {
+      while (parent[i] !== i) {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+      }
+      return i;
+    }
+
+    let components = main.length;
     for (const pair of bridgePairs) {
-      if (bridges.length >= 6) break;
-      if (linkCount[pair.i] >= 2 || linkCount[pair.j] >= 2) continue;
+      if (components <= 1) break;
+      if (findRoot(pair.i) === findRoot(pair.j)) continue;
       const a = main[pair.i], b = main[pair.j];
-      const ra = pickRim(a, b.cx, b.cz);
-      const rb = pickRim(b, a.cx, a.cz);
-      if (!ra || !rb) continue;
+      const rims = chooseRims(a, b);
+      if (!rims || rims.clear < 4.2) continue;
+      const ra = rims.ra, rb = rims.rb;
       const horiz = Math.hypot(rb.x - ra.x, rb.z - ra.z);
+      const rise = Math.abs(rb.y - ra.y);
       if (horiz < 4) continue;
-      const tall = Math.abs(ra.y - rb.y);
       let built;
-      if (horiz > 30 || tall > 16) built = buildSteppingStones(ra, rb);
+      if (rise > horiz * 0.9 || horiz > 40 || rise > 14) built = buildSteppingStones(ra, rb);
       else built = buildRopeBridge(ra, rb);
       if (!built) continue;
+      built.gateClearance = rims.clear;
+      built.pair = [pair.i, pair.j];
       bridges.push(built);
-      linkCount[pair.i]++;
-      linkCount[pair.j]++;
+      parent[findRoot(pair.i)] = findRoot(pair.j);
+      components--;
     }
 
     // ----- the ten glowshards -----

@@ -13,7 +13,7 @@ Open `game/index.html` in desktop Chrome. That is the whole game; three.js is ve
   the selected block, **Q/E** or the wheel cycles the nine building blocks
 - **G** flips gravity near a glowing flip gate. Walk through a gate ring to flip too.
 - **H** asks Rustle the dog for a hint (5 s cooldown), **M** mutes the ambient music.
-- Rope bridges and floating stepping stones link the nearest isles; flowers, rabbits and a
+- Rope bridges and floating stepping stones link every isle into one walkable network; flowers, rabbits and a
   friendly dog live among them. Collecting a glowshard also releases a floating heart that
   restores one of your three hearts when you walk into it.
 - Under every isle is a flip zone: step into it and you fall **up**, land on the underside and
